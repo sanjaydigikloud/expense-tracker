@@ -64,7 +64,10 @@ const findById = (id) => get("SELECT * FROM expenses WHERE id = ?", [id]);
 
 // ---------- open routes ----------
 
-app.get("/api/health", (req, res) => res.json({ ok: true }));
+// Open /api/health in a browser to check where data is stored ("online" or "local").
+app.get("/api/health", (req, res) =>
+  res.json({ ok: true, database: isRemote ? "online" : "local", login: authRequired ? "on" : "off" })
+);
 authRoutes(app);
 
 // ---------- everything below needs a login (when a password is set) ----------

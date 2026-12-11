@@ -16,6 +16,17 @@ export const CATEGORIES = [
   "Other",
 ];
 
+// On Render, local files are deleted whenever the free server sleeps or redeploys.
+// Refuse to start there without Turso, rather than silently losing everyone's data.
+if (process.env.RENDER && !process.env.TURSO_DATABASE_URL) {
+  console.error(
+    "\n✖ TURSO_DATABASE_URL is not set.\n" +
+      "  Without it, expenses would be saved to a temporary file that Render deletes on every restart.\n" +
+      "  Fix: Render dashboard → this service → Environment → add TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.\n"
+  );
+  process.exit(1);
+}
+
 const localFile = fileURLToPath(new URL("./expenses.db", import.meta.url)).replace(/\\/g, "/");
 
 const client = createClient({
