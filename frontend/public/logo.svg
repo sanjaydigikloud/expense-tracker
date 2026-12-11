@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <clipPath id="tile">
+      <rect width="128" height="128" rx="30"/>
+    </clipPath>
+    <clipPath id="moon">
+      <circle cx="74" cy="56" r="44"/>
+    </clipPath>
+    <!-- chunky hand-drawn star, radius 1 -->
+    <polygon id="star" points="0,-1 0.32,-0.42 0.95,-0.31 0.5,0.16 0.59,0.81 0,0.52 -0.59,0.81 -0.5,0.16 -0.95,-0.31 -0.32,-0.42"/>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <!-- night sky in muted red -->
+    <rect width="128" height="128" fill="#A8514A"/>
+    <g fill="#F4EDE1" opacity=".8">
+      <circle cx="14" cy="16" r="1.1"/>
+      <circle cx="26" cy="64" r=".9"/>
+      <circle cx="10" cy="44" r=".8"/>
+      <circle cx="118" cy="112" r="1"/>
+      <circle cx="112" cy="8" r=".8"/>
+      <circle cx="18" cy="90" r=".7"/>
+    </g>
+
+    <!-- full moon: oat with pumpkin "seas" and craters -->
+    <circle cx="74" cy="56" r="49" fill="none" stroke="#F4EDE1" stroke-width="1.2" opacity=".55"/>
+    <circle cx="74" cy="56" r="44" fill="#F4EDE1"/>
+    <g clip-path="url(#moon)">
+      <path d="M52 30 C64 22 82 28 86 40 C90 52 78 60 66 56 C54 52 44 40 52 30Z" fill="#EFC9A0" opacity=".75"/>
+      <path d="M88 62 C100 58 114 66 112 80 C110 92 96 94 90 86 C84 78 80 66 88 62Z" fill="#EFC9A0" opacity=".75"/>
+      <path d="M40 66 C48 62 58 68 56 76 C54 82 44 82 40 78Z" fill="#EFC9A0" opacity=".6"/>
+      <g fill="none" stroke="#E0A874" stroke-width="1.4" opacity=".8">
+        <circle cx="96" cy="34" r="4"/>
+        <circle cx="64" cy="44" r="2.5"/>
+        <circle cx="104" cy="74" r="2.2"/>
+        <circle cx="80" cy="88" r="3"/>
+      </g>
+      <!-- soft pumpkin shading on the moon's edge -->
+      <circle cx="62" cy="44" r="52" fill="none" stroke="#D9822B" stroke-width="16" opacity=".18"/>
+    </g>
+
+    <!-- chunky stars -->
+    <g fill="#F6D9A6" stroke="#3D2B26" stroke-linejoin="round">
+      <use href="#star" transform="translate(66 26) rotate(-12) scale(9)" stroke-width=".2"/>
+      <use href="#star" transform="translate(102 58) rotate(14) scale(6)" stroke-width=".3"/>
+      <use href="#star" transform="translate(22 32) rotate(8) scale(5)" stroke-width=".36"/>
+    </g>
+
+    <!-- black cat peeking up in front of the moon -->
+    <g fill="#2E211D">
+      <path d="M26 104 C22 112 20 122 20 132 L88 132 C88 120 84 110 78 102 Z"/>
+      <path d="M33 90 Q29 76 30 62 Q40 70 47 80 Z"/>
+      <path d="M71 90 Q76 76 77 62 Q66 70 58 80 Z"/>
+      <ellipse cx="53" cy="94" rx="25" ry="17"/>
+    </g>
+    <!-- big round eyes looking up at the moon -->
+    <g fill="#F4EDE1">
+      <ellipse cx="44" cy="92" rx="6" ry="7"/>
+      <ellipse cx="62" cy="92" rx="6" ry="7"/>
+    </g>
+    <g fill="#2E211D">
+      <circle cx="45.6" cy="89.6" r="1.9"/>
+      <circle cx="63.6" cy="89.6" r="1.9"/>
+    </g>
+    <!-- tiny pumpkin nose -->
+    <path d="M51.4 99 h3.2 l-1.6 1.8z" fill="#D9822B"/>
+    <!-- whiskers -->
+    <g stroke="#2E211D" stroke-width="1.1" stroke-linecap="round" fill="none">
+      <path d="M77 96 Q84 93 90 92"/>
+      <path d="M77 99 Q85 99 91 100"/>
+    </g>
+    <g stroke="#F4EDE1" stroke-width="1" stroke-linecap="round" fill="none" opacity=".7">
+      <path d="M29 96 Q22 93 16 93"/>
+      <path d="M29 99 Q21 99 15 101"/>
+    </g>
+  </g>
+</svg>

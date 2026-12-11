@@ -1,0 +1,22 @@
+# Render "Blueprint": tells Render how to build and run the app.
+# In Render: New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: expense-tracker
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      # Hosted database (from turso.tech). Render asks you for these values.
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      # The password you will type to open the app.
+      - key: APP_PASSWORD
+        sync: false
+      # Random secret for login cookies; Render generates it for you.
+      - key: SESSION_SECRET
+        generateValue: true
