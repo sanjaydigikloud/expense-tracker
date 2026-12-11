@@ -5,7 +5,8 @@ import ExpenseForm from "./components/ExpenseForm.jsx";
 import ExpenseList from "./components/ExpenseList.jsx";
 import Summary from "./components/Summary.jsx";
 import SalaryCard from "./components/SalaryCard.jsx";
-import Login from "./components/Login.jsx";
+import MonthHistory from "./components/MonthHistory.jsx";
+import Backup from "./components/Backup.jsx";
 
 // "2026-12" -> "in December 2026"; "" -> "all time"
 function periodLabel(month) {
@@ -14,61 +15,36 @@ function periodLabel(month) {
   return "in " + new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
 }
 
-// Checks whether a login is needed, then shows either the login screen or the tracker.
 export default function App() {
-  const [auth, setAuth] = useState(null); // { authRequired, loggedIn }
-
-  useEffect(() => {
-    api.me().then(setAuth).catch(() => setAuth({ authRequired: false, loggedIn: true }));
-    const onUnauthorized = () => setAuth((a) => ({ ...a, authRequired: true, loggedIn: false }));
-    window.addEventListener("unauthorized", onUnauthorized);
-    return () => window.removeEventListener("unauthorized", onUnauthorized);
-  }, []);
-
-  if (!auth) return null;
-  if (auth.authRequired && !auth.loggedIn) {
-    return <Login onLogin={() => setAuth({ authRequired: true, loggedIn: true })} />;
-  }
-
-  async function logout() {
-    await api.logout().catch(() => {});
-    setAuth({ authRequired: true, loggedIn: false });
-  }
-
-  return <Tracker onLogout={auth.authRequired ? logout : null} />;
-}
-
-function Tracker({ onLogout }) {
   const [categories, setCategories] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [summary, setSummary] = useState(null);
   const [salaryInfo, setSalaryInfo] = useState(null);
+  const [history, setHistory] = useState([]);
   const [filters, setFilters] = useState({ month: thisMonth(), category: "" });
   const [editing, setEditing] = useState(null); // the expense being edited, or null
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     setError("");
     try {
-      const [list, sum, sal] = await Promise.all([
+      const [list, sum, sal, hist] = await Promise.all([
         api.list(filters),
         api.summary(filters),
         api.salary(filters.month),
+        api.history(),
       ]);
       setExpenses(list);
       setSummary(sum);
       setSalaryInfo(sal);
+      setHistory(hist);
     } catch (e) {
-      setError(`Could not load expenses. Is the backend running? (${e.message})`);
-    } finally {
-      setLoading(false);
+      setError(e.message);
     }
   }, [filters]);
 
   useEffect(() => {
-    api.categories().then(setCategories).catch(() => {});
+    api.categories().then(setCategories);
   }, []);
 
   useEffect(() => {
@@ -98,6 +74,11 @@ function Tracker({ onLogout }) {
     }
   }
 
+  function pickMonth(month) {
+    setFilters((f) => ({ ...f, month }));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   const setFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
 
   return (
@@ -121,11 +102,6 @@ function Tracker({ onLogout }) {
           {filters.month && (
             <button className="link" onClick={() => setFilters((f) => ({ ...f, month: "" }))}>
               All months
-            </button>
-          )}
-          {onLogout && (
-            <button className="link" onClick={onLogout}>
-              Log out
             </button>
           )}
         </div>
@@ -160,18 +136,20 @@ function Tracker({ onLogout }) {
 
         <section className="card">
           <h2>Expenses</h2>
-          {loading ? (
-            <p className="muted">Loading…</p>
-          ) : (
-            <ExpenseList
-              expenses={expenses}
-              editingId={editing?.id}
-              onEdit={setEditing}
-              onDelete={handleDelete}
-            />
-          )}
+          <ExpenseList expenses={expenses} editingId={editing?.id} onEdit={setEditing} onDelete={handleDelete} />
         </section>
       </main>
+
+      <section className="grid lower">
+        <section className="card">
+          <h2>Backup</h2>
+          <Backup onRestored={load} />
+        </section>
+        <section className="card">
+          <h2>Every month</h2>
+          <MonthHistory months={history} current={filters.month} onPick={pickMonth} />
+        </section>
+      </section>
     </div>
   );
 }

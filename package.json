@@ -1,13 +1,13 @@
 {
   "name": "expense-tracker",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Expense tracker: React + Express, installable as a web app.",
+  "description": "Offline expense tracker: a React app that stores everything on your device.",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22"
   },
   "scripts": {
-    "build": "npm ci --prefix backend && npm ci --prefix frontend && npm run build --prefix frontend",
-    "start": "node backend/server.js"
+    "dev": "npm run dev --prefix frontend",
+    "build": "npm ci --prefix frontend && npm run build --prefix frontend"
   }
 }

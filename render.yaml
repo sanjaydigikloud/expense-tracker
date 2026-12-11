@@ -1,22 +1,19 @@
-# Render "Blueprint": tells Render how to build and run the app.
-# In Render: New → Blueprint → pick this repository.
+# Render "Blueprint" for the offline app.
+# This is a free *static site*: Render only hands out the app's files so your
+# phone can install it. It has no database and never sees your expenses.
+# Static sites never go to sleep.
 services:
   - type: web
-    name: expense-tracker
-    runtime: node
-    plan: free
-    buildCommand: npm run build
-    startCommand: npm start
-    healthCheckPath: /api/health
-    envVars:
-      # Hosted database (from turso.tech). Render asks you for these values.
-      - key: TURSO_DATABASE_URL
-        sync: false
-      - key: TURSO_AUTH_TOKEN
-        sync: false
-      # The password you will type to open the app.
-      - key: APP_PASSWORD
-        sync: false
-      # Random secret for login cookies; Render generates it for you.
-      - key: SESSION_SECRET
-        generateValue: true
+    name: expense-tracker-app
+    runtime: static
+    buildCommand: npm ci --prefix frontend && npm run build --prefix frontend
+    staticPublishPath: frontend/dist
+    headers:
+      # Always check for a new version of the service worker.
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
