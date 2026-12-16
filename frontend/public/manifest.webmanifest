@@ -1,6 +1,6 @@
 {
-  "name": "Expense Tracker",
-  "short_name": "Expenses",
+  "name": "Ex Tracker",
+  "short_name": "Ex Tracker",
   "description": "Little spends, tracked by moonlight.",
   "id": "/",
   "start_url": "/",

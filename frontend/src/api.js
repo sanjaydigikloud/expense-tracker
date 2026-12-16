@@ -1,88 +1,129 @@
-// On-device storage: everything is saved in this browser/app on your phone.
-// No server, no database, no internet needed. Data never leaves the device
-// (except when you export a backup file yourself).
+// All expense data, stored on the device. No server, no internet.
 //
-// The functions are async and keep the same shape the old server API had,
-// so the components didn't need to change.
-
+// Data shape:
+//   expenses: [{ id, amount_cents, category, date: "YYYY-MM-DD", note, photo, createdAt }]
+//   salaries: { "2026-12": 4000000 }   (amounts in paise/cents)
+//
+// Money is stored as whole cents/paise to avoid rounding errors like 0.1 + 0.2.
 import { CATEGORY_STYLE } from "./categories.js";
+import { inPeriod, periodKey } from "./period.js";
+import { deletePhoto, isPhotoName, readPhotoBase64, writePhotoBase64 } from "./photos.js";
+import { getJSON, setJSON } from "./storage.js";
 
-const KEY = "expense-tracker:v1";
+const DATA_KEY = "extracker:data";
+const LEGACY_KEY = "expense-tracker:v1"; // the older web version's storage
 const CATEGORIES = Object.keys(CATEGORY_STYLE);
 const MONTH_RE = /^\d{4}-\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// ---------- reading & writing ----------
+// ---------- loading & saving ----------
 
-function emptyData() {
-  return { expenses: [], salaries: {}, nextId: 1 };
-}
+const empty = () => ({ version: 2, expenses: [], salaries: {}, nextId: 1 });
 
-function read() {
-  try {
-    const data = JSON.parse(localStorage.getItem(KEY));
-    if (data && Array.isArray(data.expenses)) return { ...emptyData(), ...data };
-  } catch {
-    /* corrupted or missing: start fresh */
+// Accepts current data, the old web version's data (with titles) or a backup,
+// and returns clean current data. Old titles become part of the note.
+function normalize(raw) {
+  const data = empty();
+  for (const e of raw?.expenses ?? []) {
+    const note = [e.title, e.note].map((s) => String(s ?? "").trim()).filter(Boolean).join(" · ");
+    const amount_cents = Number(e.amount_cents);
+    if (!Number.isInteger(amount_cents) || amount_cents <= 0) continue;
+    if (!DATE_RE.test(String(e.date)) || !CATEGORIES.includes(e.category)) continue;
+    data.expenses.push({
+      id: data.nextId++,
+      amount_cents,
+      category: e.category,
+      date: e.date,
+      note: note.slice(0, 500),
+      photo: isPhotoName(e.photo) ? e.photo : null,
+      createdAt: e.createdAt ?? new Date().toISOString(),
+    });
   }
-  return emptyData();
+  for (const [month, cents] of Object.entries(raw?.salaries ?? {})) {
+    if (MONTH_RE.test(month) && Number.isInteger(cents) && cents >= 0) data.salaries[month] = cents;
+  }
+  return data;
 }
 
-function write(data) {
+let cache = null;
+let loading = null;
+
+async function read() {
+  if (cache) return cache;
+  loading ??= (async () => {
+    let stored = await getJSON(DATA_KEY, null);
+    if (stored) {
+      cache = { ...empty(), ...stored };
+    } else {
+      // First run: bring over data from the older web version, if any.
+      let legacy = null;
+      try {
+        legacy = JSON.parse(localStorage.getItem(LEGACY_KEY));
+      } catch {
+        /* none */
+      }
+      cache = normalize(legacy);
+      await setJSON(DATA_KEY, cache);
+    }
+    return cache;
+  })();
+  return loading;
+}
+
+async function write(data) {
+  cache = data;
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
+    await setJSON(DATA_KEY, data);
   } catch {
-    throw new Error("Your phone's storage for this app is full. Export a backup and delete old expenses.");
+    throw new Error("Storage is full. Save a backup and delete some old expenses or photos.");
   }
 }
 
 // ---------- helpers ----------
 
-// Money is stored as whole cents/paise (integers) to avoid rounding errors.
+const cents = (v) => (v == null ? null : v / 100);
+const sum = (list) => list.reduce((t, e) => t + e.amount_cents, 0);
+const newestFirst = (a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1);
+
 const toExpense = (e) => ({
   id: e.id,
-  title: e.title,
   amount: e.amount_cents / 100,
   category: e.category,
   date: e.date,
   note: e.note,
+  photo: e.photo,
 });
 
 function validate(body = {}) {
-  const errors = [];
-  const title = String(body.title ?? "").trim();
   const amount = Number(body.amount);
-  const category = body.category;
-  const date = String(body.date ?? "");
   const note = String(body.note ?? "").trim();
-
-  if (!title || title.length > 100) errors.push("Title is required (max 100 characters).");
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000)
-    errors.push("Amount must be a positive number.");
-  if (!CATEGORIES.includes(category)) errors.push("Choose a valid category.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)))
-    errors.push("Date must be a valid date.");
+  const errors = [];
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) errors.push("Enter an amount greater than 0.");
+  if (!CATEGORIES.includes(body.category)) errors.push("Choose a category.");
+  if (!DATE_RE.test(String(body.date)) || Number.isNaN(Date.parse(body.date))) errors.push("Choose a valid date.");
   if (note.length > 500) errors.push("Note can be at most 500 characters.");
   if (errors.length) throw new Error(errors.join(" "));
-
-  return { title, amount_cents: Math.round(amount * 100), category, date, note };
+  return {
+    amount_cents: Math.round(amount * 100),
+    category: body.category,
+    date: body.date,
+    note,
+    photo: isPhotoName(body.photo) ? body.photo : null,
+  };
 }
 
-const matches = (e, { month, category } = {}) =>
-  (!month || e.date.startsWith(`${month}-`)) && (!category || e.category === category);
+const matches = (e, period, category) => inPeriod(e.date, period) && (!category || e.category === category);
 
-const newestFirst = (a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1);
-
-const sum = (list) => list.reduce((t, e) => t + e.amount_cents, 0);
-
-// ---------- the API the app uses ----------
+// ---------- the API the screens use ----------
 
 export const api = {
-  categories: async () => CATEGORIES,
+  categories: () => CATEGORIES,
 
-  list: async (filters) => read().expenses.filter((e) => matches(e, filters)).sort(newestFirst).map(toExpense),
+  list: async (period, category) =>
+    (await read()).expenses.filter((e) => matches(e, period, category)).sort(newestFirst).map(toExpense),
 
-  summary: async (filters) => {
-    const list = read().expenses.filter((e) => matches(e, filters));
+  summary: async (period, category) => {
+    const list = (await read()).expenses.filter((e) => matches(e, period, category));
     const groups = {};
     for (const e of list) {
       groups[e.category] ??= { category: e.category, total: 0, count: 0 };
@@ -98,50 +139,37 @@ export const api = {
     };
   },
 
-  create: async (body) => {
-    const data = read();
-    const expense = { id: data.nextId++, ...validate(body), createdAt: new Date().toISOString() };
-    data.expenses.push(expense);
-    write(data);
-    return toExpense(expense);
-  },
+  // Salary, spent and left for the period. Every expense comes off the salary,
+  // whatever category filter is showing.
+  budget: async (period) => {
+    const { expenses, salaries } = await read();
+    const spentIn = (key) => sum(expenses.filter((e) => e.date.startsWith(key)));
+    const monthKey = period.anchor.slice(0, 7);
+    const monthSalary = salaries[monthKey] ?? null;
+    const monthSpent = spentIn(monthKey);
+    const salaryMonths = Object.keys(salaries).sort();
+    const base = {
+      mode: period.mode,
+      monthKey,
+      monthSalary: cents(monthSalary),
+      monthSpent: monthSpent / 100,
+      monthLeft: monthSalary === null ? null : (monthSalary - monthSpent) / 100,
+      lastSalary: salaryMonths.length ? cents(salaries[salaryMonths.at(-1)]) : null,
+    };
 
-  update: async (id, body) => {
-    const data = read();
-    const i = data.expenses.findIndex((e) => e.id === id);
-    if (i === -1) throw new Error("Expense not found.");
-    data.expenses[i] = { ...data.expenses[i], ...validate(body) };
-    write(data);
-    return toExpense(data.expenses[i]);
-  },
+    if (period.mode === "day") return { ...base, spent: spentIn(period.anchor) / 100, salary: null, left: null };
+    if (period.mode === "month") return { ...base, spent: base.monthSpent, salary: base.monthSalary, left: base.monthLeft };
 
-  remove: async (id) => {
-    const data = read();
-    data.expenses = data.expenses.filter((e) => e.id !== id);
-    write(data);
-    return null;
-  },
-
-  // Salary, spent and what's left for a month ("" = all time).
-  // Category filters are ignored: every expense comes off the salary.
-  salary: async (month) => {
-    const { expenses, salaries } = read();
-    const inMonth = month ? expenses.filter((e) => matches(e, { month })) : expenses;
-    const spent = sum(inMonth);
-    const months = Object.keys(salaries);
-    const salary = month
-      ? salaries[month] ?? null
-      : months.length
-        ? months.reduce((t, m) => t + salaries[m], 0)
-        : null;
-    const lastMonth = months.sort().at(-1);
-
+    const year = periodKey(period);
+    const yearMonths = salaryMonths.filter((m) => m.startsWith(year));
+    const salary = yearMonths.length ? yearMonths.reduce((t, m) => t + salaries[m], 0) : null;
+    const spent = spentIn(year);
     return {
-      month: month || null,
-      salary: salary === null ? null : salary / 100,
+      ...base,
       spent: spent / 100,
+      salary: cents(salary),
       left: salary === null ? null : (salary - spent) / 100,
-      lastSalary: lastMonth ? salaries[lastMonth] / 100 : null,
+      salaryMonths: yearMonths.length,
     };
   },
 
@@ -150,16 +178,45 @@ export const api = {
     if (!MONTH_RE.test(month)) throw new Error("Pick a month first.");
     if (!Number.isFinite(value) || value < 0 || value > 1_000_000_000)
       throw new Error("Salary must be zero or a positive number.");
-    const data = read();
+    const data = await read();
     data.salaries[month] = Math.round(value * 100);
-    write(data);
-    return { month, salary: value };
+    await write(data);
   },
 
-  // Every month that has a salary or expenses, newest first.
-  history: async () => {
-    const { expenses, salaries } = read();
-    const months = new Set([...Object.keys(salaries), ...expenses.map((e) => e.date.slice(0, 7))]);
+  create: async (body) => {
+    const data = await read();
+    const expense = { id: data.nextId++, ...validate(body), createdAt: new Date().toISOString() };
+    data.expenses.push(expense);
+    await write(data);
+    return toExpense(expense);
+  },
+
+  update: async (id, body) => {
+    const data = await read();
+    const i = data.expenses.findIndex((e) => e.id === id);
+    if (i === -1) throw new Error("Expense not found.");
+    const before = data.expenses[i];
+    data.expenses[i] = { ...before, ...validate(body) };
+    await write(data);
+    if (before.photo && before.photo !== data.expenses[i].photo) await deletePhoto(before.photo);
+    return toExpense(data.expenses[i]);
+  },
+
+  remove: async (id) => {
+    const data = await read();
+    const expense = data.expenses.find((e) => e.id === id);
+    data.expenses = data.expenses.filter((e) => e.id !== id);
+    await write(data);
+    if (expense?.photo) await deletePhoto(expense.photo);
+  },
+
+  // Every month of a year that has a salary or expenses, newest first.
+  history: async (year) => {
+    const { expenses, salaries } = await read();
+    const months = new Set([
+      ...Object.keys(salaries).filter((m) => m.startsWith(year)),
+      ...expenses.filter((e) => e.date.startsWith(year)).map((e) => e.date.slice(0, 7)),
+    ]);
     return [...months]
       .sort()
       .reverse()
@@ -170,45 +227,82 @@ export const api = {
         return {
           month,
           count: list.length,
-          salary: salary === null ? null : salary / 100,
+          salary: cents(salary),
           spent: spent / 100,
           left: salary === null ? null : (salary - spent) / 100,
         };
       });
   },
 
-  // ---------- backup ----------
+  // ---------- backup & export ----------
 
-  exportData: async () => {
-    const { expenses, salaries } = read();
-    return JSON.stringify(
-      { app: "expense-tracker", version: 1, exportedAt: new Date().toISOString(), expenses, salaries },
-      null,
-      2
-    );
+  // Everything, including receipt photos, as one JSON file.
+  exportBackup: async () => {
+    const { expenses, salaries } = await read();
+    const photos = {};
+    for (const e of expenses) {
+      if (!e.photo) continue;
+      try {
+        photos[e.photo] = await readPhotoBase64(e.photo);
+      } catch {
+        /* photo file missing: skip it */
+      }
+    }
+    return JSON.stringify({
+      app: "ex-tracker",
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      expenses,
+      salaries,
+      photos,
+    });
   },
 
-  // Replaces everything on this device with the backup's contents.
-  importData: async (text) => {
+  // Replaces everything on this device with the backup. Also reads backups
+  // from the older "Expense Tracker" web version.
+  importBackup: async (text) => {
     let parsed;
     try {
       parsed = JSON.parse(text);
     } catch {
       throw new Error("That file isn't a valid backup.");
     }
-    if (parsed?.app !== "expense-tracker" || !Array.isArray(parsed.expenses)) {
-      throw new Error("That file isn't an Expense Tracker backup.");
+    if (!["ex-tracker", "expense-tracker"].includes(parsed?.app) || !Array.isArray(parsed.expenses)) {
+      throw new Error("That file isn't an Ex Tracker backup.");
     }
 
-    const data = emptyData();
+    const photos = parsed.photos ?? {};
     for (const e of parsed.expenses) {
-      const clean = validate({ ...e, amount: e.amount_cents / 100 });
-      data.expenses.push({ id: data.nextId++, ...clean, createdAt: e.createdAt ?? new Date().toISOString() });
+      if (e.photo && !photos[e.photo]) e.photo = null; // photo not included in the file
     }
-    for (const [month, cents] of Object.entries(parsed.salaries ?? {})) {
-      if (MONTH_RE.test(month) && Number.isInteger(cents) && cents >= 0) data.salaries[month] = cents;
+    const next = normalize(parsed);
+    for (const e of next.expenses) {
+      if (e.photo) await writePhotoBase64(e.photo, photos[e.photo]);
     }
-    write(data);
-    return { expenses: data.expenses.length, months: Object.keys(data.salaries).length };
+
+    // Remove photos that belonged only to the data being replaced.
+    const old = await read();
+    const keep = new Set(next.expenses.map((e) => e.photo).filter(Boolean));
+    await write(next);
+    for (const e of old.expenses) if (e.photo && !keep.has(e.photo)) await deletePhoto(e.photo);
+
+    return {
+      expenses: next.expenses.length,
+      months: Object.keys(next.salaries).length,
+      photos: keep.size,
+    };
+  },
+
+  // The period's expenses as a spreadsheet file (opens in Excel / Google Sheets).
+  exportCsv: async (period) => {
+    const list = (await read()).expenses.filter((e) => inPeriod(e.date, period)).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const rows = [
+      ["Date", "Category", "Amount", "Note", "Receipt photo"],
+      ...list.map((e) => [e.date, e.category, (e.amount_cents / 100).toFixed(2), e.note, e.photo ? "yes" : ""]),
+      [],
+      ["Total", "", (sum(list) / 100).toFixed(2), "", ""],
+    ];
+    return { csv: rows.map((r) => r.map(esc).join(",")).join("\r\n"), count: list.length };
   },
 };

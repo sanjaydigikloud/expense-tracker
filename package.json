@@ -1,8 +1,8 @@
 {
-  "name": "expense-tracker",
-  "version": "2.0.0",
+  "name": "ex-tracker",
+  "version": "3.0.0",
   "private": true,
-  "description": "Offline expense tracker: a React app that stores everything on your device.",
+  "description": "Ex Tracker: an offline expense tracker for Android (and the web) that keeps everything on your device.",
   "engines": {
     "node": ">=22"
   },

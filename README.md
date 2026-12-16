@@ -1,61 +1,77 @@
-# Expense Tracker
+# Ex Tracker
 
-**Expense Tracker** is an offline-first personal finance app. It helps people record their daily
-expenses, set a monthly income budget, and keep a month-by-month history of their spending.
-All data is stored on the user's device: there is no account to create, no server and no internet
+**Ex Tracker** is an offline-first personal finance app for Android. It helps people record their
+daily expenses, set a monthly income budget, and see where their money goes by day, month and year.
+All data stays on the user's device: there is no account to create, no server and no internet
 connection required.
 
-This version turns the earlier full-stack application (React, Node.js, Express and a SQL
-database) into an installable **Progressive Web App (PWA)** that runs entirely on the device.
+The project was built as a hands-on full-stack learning exercise. It went from a client-server web
+application (React, Node.js, Express, SQL) to an installable Progressive Web App (PWA), and then to
+a native Android application with an automated build-and-release pipeline.
 
 ---
 
 ## Key features
 
-- **Expense management**: create, edit and delete expenses with a title, amount, category, date
-  and optional note.
+- **Expense recording**: log an expense with an amount, a category, a date and an optional note.
 - **Monthly budget tracking**: set a monthly salary. Each expense is deducted from it
   automatically, so you always see the balance left.
-- **Filtering and insights**: filter by month and category, with a breakdown of spending by
+- **Day, month and year views**: browse spending for any period, with totals and a breakdown by
   category.
-- **Monthly history**: salary, total spent and balance for every month.
-- **Backup and restore**: export all data to a file and restore it on any device.
-- **Works offline**: once installed, the app runs with no internet connection.
-- **Privacy by design**: data never leaves the device unless the user exports it.
+- **Receipt capture**: attach a photo of the bill from the device camera or photo gallery.
+- **Monthly history**: a summary page comparing spending month by month.
+- **Backup and restore**: export all data, receipt photos included, to a single file and restore
+  it on any device. Any period can also be exported as a CSV spreadsheet.
+- **Security and personalisation**: optional fingerprint (biometric) lock and a dark mode, both
+  switched on or off from settings.
+- **Privacy by design**: data never leaves the phone unless the user exports it.
 
 ## Technology stack
 
 | Layer | Technology |
 |---|---|
-| User interface | React, Vite, CSS |
-| Data storage | Browser localStorage (on the device) |
-| Offline support | Service worker and web app manifest (PWA) |
-| Hosting | Static hosting on Render (serves the app files only, never user data) |
-| Version control | Git and GitHub |
+| User interface | React 19, Vite, CSS (light and dark themes with CSS variables) |
+| Mobile platform | Capacitor (Android), native camera, filesystem, biometric and share APIs |
+| Data storage | On-device storage (Capacitor Preferences / browser localStorage) |
+| Earlier backend (v1) | Node.js, Express.js REST API, SQLite / Turso (libSQL), cookie-based login |
+| CI/CD | GitHub Actions: automated, signed Android APK builds and GitHub Releases |
+| Version control | Git and GitHub, with tagged releases |
 
 ## How it was built
 
-- Started from **Version 1**, a full-stack app with a React frontend, an Express REST API and a
-  hosted SQL database.
-- Found that a server and a cloud database added cost, setup and a dependency on the internet
-  that a personal app doesn't need.
-- **Rewrote the data layer** (`api.js`) to store expenses and salaries on the device, keeping the
-  same function interface. As a result, the React components did not need to change, which showed
-  the value of keeping data access separate from the UI.
-- Added a **service worker** that caches the app's files, so it loads and works offline.
-- Added a **monthly history** view and **backup / restore** to a file, so users can keep their
-  data safe or move it to a new phone.
-- Deployed the app as a **static site**. The host only delivers the app files, and all data stays
-  on the phone.
+The app was built in three stages. Each stage covers a different part of full-stack development.
+
+### Version 1: full-stack web application
+- Built a **REST API with Node.js and Express** for creating, reading, updating and deleting
+  expenses, managing monthly salaries and calculating monthly summaries.
+- Stored data in **SQLite**, using a hosted **Turso** database in production.
+- Built the **React** frontend and connected it to the API.
+- Added **password-based authentication** with signed, HTTP-only session cookies to protect the
+  API.
+- **Deployed** the application to the cloud on Render.
+
+### Version 2: offline Progressive Web App
+- Moved data storage from the server to the user's device, so the app works with no internet
+  connection or hosting cost.
+- Added a **service worker** and web app manifest, so the app can be installed on a phone's home
+  screen.
+
+### Version 3: native Android application
+- Packaged the React application as a **native Android app with Capacitor**.
+- Added device features: **camera and gallery** access for receipts, a **fingerprint lock** and
+  native file sharing for backups.
+- Redesigned the interface into separate pages (Expenses, Monthly history, Backup), reached from a
+  side navigation menu.
+- Set up a **CI/CD pipeline with GitHub Actions**. Every new version is built, signed and
+  published as a downloadable APK automatically.
 
 ## Installation
 
-The app is installed from its hosted address:
+1. Open the [Releases](../../releases) page and download the latest `Ex-Tracker-vX.Y.Z.apk`.
+2. Open the file on an Android phone (Android 8.0 or later) and tap **Install**. If prompted,
+   allow installation from unknown sources.
 
-- **Android (Chrome)**: menu → **Install app**
-- **iPhone (Safari)**: Share → **Add to Home Screen**
-
-After installing, it works without an internet connection.
+Updates install over the previous version and keep all existing data.
 
 ## Running locally
 
@@ -67,38 +83,53 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173.
+Then open http://localhost:5173 in a browser. Camera and gallery fall back to a file picker. The
+fingerprint lock is available only in the Android app.
 
-## Deployment
+To build the Android app locally, you also need Android Studio (JDK 21 and the Android SDK):
 
-The app deploys as a static site on Render (`render.yaml`):
+```bash
+npm run android:sync
+cd android
+./gradlew assembleRelease
+```
 
-- Build command: `npm ci --prefix frontend && npm run build --prefix frontend`
-- Publish directory: `frontend/dist`
+## Build and release pipeline
+
+The workflow in `.github/workflows/android.yml` runs on GitHub Actions:
+
+1. Installs dependencies and builds the React app.
+2. Syncs the web build into the Android project with Capacitor.
+3. Builds and signs the release APK with Gradle. The signing key is kept in encrypted
+   repository secrets, never in the code.
+4. Publishes the APK to GitHub Releases when a version tag such as `v3.0.0` is pushed.
 
 ## Project structure
 
 ```
 frontend/
-├── public/
-│   ├── manifest.webmanifest   Makes the app installable
-│   ├── sw.js                  Service worker for offline support
-│   └── icons/, logo.svg       App icons
+├── android/              Native Android project (Capacitor)
+├── public/               Icons, web manifest and service worker
+├── scripts/              Icon and splash-screen generators
 └── src/
-    ├── App.jsx                Page layout and state
-    ├── api.js                 On-device data: expenses, salaries, backup
-    ├── categories.js          Category definitions
-    ├── format.js              Currency and date formatting
-    └── components/            SalaryCard, Summary, ExpenseForm, ExpenseList,
-                               MonthHistory, Backup
+    ├── App.jsx           Application shell: navigation, pages, lock and theme
+    ├── pages/            Expenses, Monthly history and Backup pages
+    ├── components/       Reusable UI components
+    ├── api.js            Data layer: expenses, salaries, backup and CSV export
+    ├── period.js         Day / month / year date calculations
+    ├── photos.js         Camera, gallery and receipt photo storage
+    └── lock.js, theme.js Biometric lock and dark mode
 ```
 
-The Version 1 server code (Express REST API, database and login) is kept in the Git history.
+The Version 1 server code (Express REST API and database layer) is kept in the Git history.
 
 ## What I learned
 
-- Offline-first application design
-- Progressive Web Apps: service workers, caching and web app manifests
-- Storing and migrating data on the client side
-- Designing a data layer that can change without affecting the UI
-- Static site deployment
+- Designing and building a REST API with Node.js and Express
+- Building component-based user interfaces with React hooks and state management
+- Connecting a frontend to a backend and handling asynchronous data
+- Authentication, session management and protecting secrets
+- Cloud deployment and the limits of free hosting (non-persistent storage)
+- Offline-first design and Progressive Web Apps
+- Turning a web app into a native mobile app with Capacitor
+- Automating builds and releases with GitHub Actions

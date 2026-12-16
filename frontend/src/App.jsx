@@ -1,155 +1,175 @@
-import { useCallback, useEffect, useState } from "react";
-import { api } from "./api.js";
-import { thisMonth } from "./format.js";
-import ExpenseForm from "./components/ExpenseForm.jsx";
-import ExpenseList from "./components/ExpenseList.jsx";
-import Summary from "./components/Summary.jsx";
-import SalaryCard from "./components/SalaryCard.jsx";
-import MonthHistory from "./components/MonthHistory.jsx";
-import Backup from "./components/Backup.jsx";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { App as NativeApp } from "@capacitor/app";
+import { today } from "./format.js";
+import { lockStatus, verify } from "./lock.js";
+import { defaultDateFor } from "./period.js";
+import { isNative } from "./platform.js";
+import { saveSettings } from "./storage.js";
+import { applyTheme } from "./theme.js";
+import Drawer, { PAGES } from "./components/Drawer.jsx";
+import ExpenseSheet from "./components/ExpenseSheet.jsx";
+import LockScreen from "./components/LockScreen.jsx";
+import PeriodBar from "./components/PeriodBar.jsx";
+import { PhotoViewer } from "./components/Photo.jsx";
+import TopBar from "./components/TopBar.jsx";
+import BackupPage from "./pages/BackupPage.jsx";
+import ExpensesPage from "./pages/ExpensesPage.jsx";
+import MonthsPage from "./pages/MonthsPage.jsx";
 
-// "2026-12" -> "in December 2026"; "" -> "all time"
-function periodLabel(month) {
-  if (!month) return "all time";
-  const [y, m] = month.split("-").map(Number);
-  return "in " + new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-}
+const RELOCK_AFTER_MS = 60_000; // ask for the fingerprint again after 1 minute in the background
 
-export default function App() {
-  const [categories, setCategories] = useState([]);
-  const [expenses, setExpenses] = useState([]);
-  const [summary, setSummary] = useState(null);
-  const [salaryInfo, setSalaryInfo] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [filters, setFilters] = useState({ month: thisMonth(), category: "" });
-  const [editing, setEditing] = useState(null); // the expense being edited, or null
-  const [error, setError] = useState("");
+export default function App({ initialSettings }) {
+  const [settings, setSettings] = useState(initialSettings);
+  const [locked, setLocked] = useState(isNative && initialSettings.lock);
+  const [page, setPage] = useState("expenses");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [period, setPeriod] = useState({ mode: "month", anchor: today() });
+  const [sheet, setSheet] = useState(null); // null, or { expense } (expense is null when adding)
+  const [viewer, setViewer] = useState(null); // photo name being viewed
+  const [version, setVersion] = useState(0); // bumped after any change so pages reload
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
 
-  const load = useCallback(async () => {
-    setError("");
-    try {
-      const [list, sum, sal, hist] = await Promise.all([
-        api.list(filters),
-        api.summary(filters),
-        api.salary(filters.month),
-        api.history(),
-      ]);
-      setExpenses(list);
-      setSummary(sum);
-      setSalaryInfo(sal);
-      setHistory(hist);
-    } catch (e) {
-      setError(e.message);
-    }
-  }, [filters]);
+  // Latest values for the native event listeners below.
+  const state = useRef({});
+  state.current = { settings, page, drawerOpen, sheet, viewer };
+  const lastDay = useRef(today());
+  const pausedAt = useRef(0);
 
+  useEffect(() => applyTheme(settings.dark), [settings.dark]);
+
+  // When the app comes back: follow the date if it changed, and re-lock if it was away a while.
   useEffect(() => {
-    api.categories().then(setCategories);
+    function onResume() {
+      const now = today();
+      if (now !== lastDay.current) {
+        const previous = lastDay.current;
+        setPeriod((p) => (p.anchor === previous ? { ...p, anchor: now } : p));
+        lastDay.current = now;
+      }
+      if (isNative && state.current.settings.lock && pausedAt.current && Date.now() - pausedAt.current > RELOCK_AFTER_MS) {
+        setLocked(true);
+      }
+    }
+    const onVisibility = () => (document.hidden ? (pausedAt.current = Date.now()) : onResume());
+    document.addEventListener("visibilitychange", onVisibility);
+
+    let handles = [];
+    if (isNative) {
+      handles.push(
+        NativeApp.addListener("appStateChange", ({ isActive }) => (isActive ? onResume() : (pausedAt.current = Date.now()))),
+        // Android back button: close whatever is open, then go back to Expenses, then leave.
+        NativeApp.addListener("backButton", () => {
+          const s = state.current;
+          if (s.viewer) setViewer(null);
+          else if (s.sheet) setSheet(null);
+          else if (s.drawerOpen) setDrawerOpen(false);
+          else if (s.page !== "expenses") setPage("expenses");
+          else NativeApp.minimizeApp();
+        })
+      );
+    }
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      handles.forEach((h) => Promise.resolve(h).then((x) => x.remove()));
+    };
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function handleSave(data) {
-    if (editing) await api.update(editing.id, data);
-    else await api.create(data);
-    setEditing(null);
-    await load();
+  function updateSettings(next) {
+    setSettings(next);
+    saveSettings(next);
   }
 
-  async function handleSaveSalary(amount) {
-    await api.setSalary(filters.month, amount);
-    await load();
-  }
-
-  async function handleDelete(expense) {
-    if (!confirm(`Delete "${expense.title}"?`)) return;
-    try {
-      await api.remove(expense.id);
-      if (editing?.id === expense.id) setEditing(null);
-      await load();
-    } catch (e) {
-      setError(e.message);
+  async function toggleLock() {
+    if (!settings.lock) {
+      const status = await lockStatus();
+      if (!status.available) return alert(status.message);
+      try {
+        await verify("Confirm to turn on fingerprint lock");
+      } catch {
+        return;
+      }
+      updateSettings({ ...settings, lock: true });
+    } else {
+      try {
+        await verify("Confirm to turn off fingerprint lock");
+      } catch {
+        return;
+      }
+      updateSettings({ ...settings, lock: false });
     }
   }
 
-  function pickMonth(month) {
-    setFilters((f) => ({ ...f, month }));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  function navigate(id) {
+    setPage(id);
+    setDrawerOpen(false);
+    window.scrollTo({ top: 0 });
   }
 
-  const setFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
+  if (locked) return <LockScreen onUnlock={() => setLocked(false)} />;
+
+  const title = PAGES.find((p) => p.id === page).label;
 
   return (
     <div className="app">
-      <header className="header">
-        <div className="brand">
-          <img src="/logo.svg" alt="" />
-          <div>
-            <h1>Expense Tracker</h1>
-            <p>Little spends, tracked by moonlight</p>
-          </div>
-        </div>
-        <div className="filters">
-          <input type="month" aria-label="Month" value={filters.month} onChange={setFilter("month")} />
-          <select aria-label="Category" value={filters.category} onChange={setFilter("category")}>
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-          {filters.month && (
-            <button className="link" onClick={() => setFilters((f) => ({ ...f, month: "" }))}>
-              All months
-            </button>
-          )}
-        </div>
-      </header>
+      <div className="sticky-top">
+        <TopBar title={title} onMenu={() => setDrawerOpen(true)} />
+        <PeriodBar period={period} onChange={setPeriod} />
+      </div>
 
-      {error && <div className="alert">{error}</div>}
-
-      <Summary
-        summary={summary}
-        hero={
-          <SalaryCard
-            key={filters.month}
-            info={salaryInfo}
-            label={periodLabel(filters.month)}
-            month={filters.month}
-            onSave={handleSaveSalary}
+      <main className="page">
+        {page === "expenses" && (
+          <ExpensesPage
+            period={period}
+            version={version}
+            onEdit={(expense) => setSheet({ expense })}
+            onViewPhoto={setViewer}
+            onChanged={reload}
           />
-        }
-      />
-
-      <main className="grid">
-        <section className="card">
-          <h2>{editing ? "Edit expense" : "Add expense"}</h2>
-          <ExpenseForm
-            key={editing?.id ?? "new"}
-            categories={categories}
-            initial={editing}
-            onSubmit={handleSave}
-            onCancel={editing ? () => setEditing(null) : null}
+        )}
+        {page === "months" && (
+          <MonthsPage
+            period={period}
+            version={version}
+            onOpenMonth={(month) => {
+              setPeriod({ mode: "month", anchor: `${month}-01` });
+              navigate("expenses");
+            }}
           />
-        </section>
-
-        <section className="card">
-          <h2>Expenses</h2>
-          <ExpenseList expenses={expenses} editingId={editing?.id} onEdit={setEditing} onDelete={handleDelete} />
-        </section>
+        )}
+        {page === "backup" && <BackupPage period={period} version={version} onRestored={reload} />}
       </main>
 
-      <section className="grid lower">
-        <section className="card">
-          <h2>Backup</h2>
-          <Backup onRestored={load} />
-        </section>
-        <section className="card">
-          <h2>Every month</h2>
-          <MonthHistory months={history} current={filters.month} onPick={pickMonth} />
-        </section>
-      </section>
+      {page === "expenses" && (
+        <button className="fab" onClick={() => setSheet({ expense: null })} aria-label="Add expense">
+          +
+        </button>
+      )}
+
+      <Drawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        page={page}
+        onNavigate={navigate}
+        settings={settings}
+        onToggleDark={() => updateSettings({ ...settings, dark: !settings.dark })}
+        onToggleLock={toggleLock}
+        lockSupported={isNative}
+      />
+
+      {sheet && (
+        <ExpenseSheet
+          expense={sheet.expense}
+          defaultDate={defaultDateFor(period)}
+          onClose={() => setSheet(null)}
+          onSaved={() => {
+            setSheet(null);
+            reload();
+          }}
+          onViewPhoto={setViewer}
+        />
+      )}
+
+      {viewer && <PhotoViewer name={viewer} onClose={() => setViewer(null)} />}
     </div>
   );
 }

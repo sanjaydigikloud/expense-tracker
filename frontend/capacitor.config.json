@@ -1,0 +1,14 @@
+{
+  "appId": "com.extracker.app",
+  "appName": "Ex Tracker",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#F4EDE1"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

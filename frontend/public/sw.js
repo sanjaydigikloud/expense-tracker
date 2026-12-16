@@ -1,7 +1,7 @@
 // Service worker: saves the whole app on the phone so it opens with no internet.
 // (Your expenses are stored separately, on the device, by the app itself.)
 
-const CACHE = "expense-tracker-v2";
+const CACHE = "ex-tracker-v3";
 const CORE = [
   "/",
   "/logo.svg",
@@ -39,15 +39,18 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== location.origin) return;
 
   // Pages: use the network when online (to pick up updates), otherwise the saved copy.
+  // Only a real copy of this app is accepted: error pages (e.g. "service suspended")
+  // fall back to the saved copy, so the app keeps opening even if the website goes away.
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put("/", copy));
+        .then(async (res) => {
+          const html = res.ok && (res.headers.get("content-type") || "").includes("text/html") ? await res.clone().text() : "";
+          if (html.includes('<div id="root">')) {
+            caches.open(CACHE).then((c) => c.put("/", res.clone()));
+            return res;
           }
-          return res;
+          return (await caches.match("/")) || res;
         })
         .catch(() => caches.match("/"))
     );
