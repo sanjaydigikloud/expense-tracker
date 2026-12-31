@@ -108,9 +108,6 @@ button:disabled { opacity: 0.55; cursor: default; }
   border: 1px solid var(--line); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .today-chip.current { color: var(--pumpkin); border-color: var(--pumpkin); }
-.seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; flex: none; }
-.seg button { padding: 0.35rem 0.75rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; color: var(--muted); }
-.seg button.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .period-nav { position: relative; display: flex; align-items: center; justify-content: space-between; margin-top: 0.35rem; }
 .period-nav .icon-btn { font-size: 1.8rem; color: var(--red); }
 .period-label { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; padding: 0.3rem 0.8rem; border-radius: 10px; }
@@ -140,7 +137,7 @@ button:disabled { opacity: 0.55; cursor: default; }
   border-radius: 999px; color: var(--hero-ink); background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.35);
 }
 .hero-btn.solid { background: var(--pumpkin); border-color: var(--pumpkin); color: #fff; }
-.hero-actions { display: flex; gap: 0.5rem; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .hero-input {
   font-family: var(--serif); font-size: 1.8rem; font-weight: 600; padding: 0.35rem 0.7rem;
   background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.4); color: var(--hero-ink);
@@ -148,14 +145,23 @@ button:disabled { opacity: 0.55; cursor: default; }
 .hero-input::placeholder { color: rgba(255, 255, 255, 0.5); }
 .hero-error { font-size: 0.85rem; background: rgba(0, 0, 0, 0.18); padding: 0.3rem 0.6rem; border-radius: 8px; }
 
-/* ---------- category filter chips ---------- */
-.chips { display: flex; gap: 0.45rem; overflow-x: auto; margin: 0 -1rem; padding: 0.1rem 1rem; scrollbar-width: none; }
-.chips::-webkit-scrollbar { display: none; }
+/* ---------- chips & expense filter ---------- */
 .chip {
-  flex: none; padding: 0.45rem 0.85rem; border-radius: 999px; font-size: 0.85rem; white-space: nowrap;
-  background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+  flex: none; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.85rem; border-radius: 999px;
+  font-size: 0.85rem; white-space: nowrap; background: var(--surface); border: 1px solid var(--line); color: var(--ink);
 }
 .chip.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.wrap-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.date-range { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 0.2rem; }
+.date-range label { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.9rem; }
+.card-head h2 { margin: 0; }
+.filter-result {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.9rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem; border-radius: 12px; background: var(--bg); font-size: 0.88rem;
+}
+.more { display: flex; align-items: center; justify-content: center; gap: 0.5rem; margin-top: 0.8rem; }
+.more .secondary { padding: 0.55rem 1.1rem; font-size: 0.88rem; }
 
 /* ---------- breakdown ---------- */
 h2 .count { font-family: system-ui, sans-serif; font-size: 0.82rem; }
@@ -171,7 +177,7 @@ h2 .count { font-family: system-ui, sans-serif; font-size: 0.82rem; }
   display: flex; justify-content: space-between; margin: 1rem 0 0.3rem; font-size: 0.74rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
 }
-.card h2 + div > div:first-child .day { margin-top: 0; }
+.card-head ~ div > div:first-child .day { margin-top: 0; }
 .list { list-style: none; margin: 0; padding: 0; }
 .item { display: flex; align-items: center; gap: 0.8rem; padding: 0.6rem 0.4rem; border-radius: 14px; cursor: pointer; }
 .item:active { background: var(--surface-2); }
@@ -258,6 +264,12 @@ h2 .count { font-family: system-ui, sans-serif; font-size: 0.82rem; }
 .sheet-actions { display: flex; gap: 0.6rem; }
 .sheet-actions .primary { flex: 1; }
 
+/* ---------- extra money ---------- */
+.sheet-hint { margin: -0.6rem 0 0; }
+.extra-row { width: 100%; display: flex; align-items: center; gap: 0.8rem; padding: 0.6rem 0.5rem; border-radius: 14px; text-align: left; }
+.extra-row.active { background: var(--pumpkin-soft); }
+.amount.plus { color: var(--ok); }
+
 /* ---------- photo viewer ---------- */
 .viewer { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.92); display: grid; place-items: center; padding: 1rem; animation: fade 0.2s; }
 .viewer-img { max-width: 100%; max-height: 90vh; border-radius: 10px; object-fit: contain; }
@@ -266,7 +278,7 @@ h2 .count { font-family: system-ui, sans-serif; font-size: 0.82rem; }
 /* ---------- every month ---------- */
 .year-card { background: var(--hero); color: var(--hero-ink); border-radius: var(--radius); padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; }
 .year-card .muted { color: var(--hero-ink); opacity: 0.85; }
-.year-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.year-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.7rem 0.5rem; }
 .year-stats small { display: block; font-size: 0.75rem; opacity: 0.85; }
 .year-stats strong { font-family: var(--serif); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .year-stats .neg { color: #ffd2b0; }

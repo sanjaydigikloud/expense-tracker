@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App as NativeApp } from "@capacitor/app";
 import { today } from "./format.js";
 import { lockStatus, verify } from "./lock.js";
-import { defaultDateFor } from "./period.js";
+import { NO_FILTER } from "./filter.js";
+import { defaultDateFor, periodKey } from "./period.js";
 import { isNative } from "./platform.js";
 import { saveSettings } from "./storage.js";
 import { applyTheme } from "./theme.js";
 import Drawer, { PAGES } from "./components/Drawer.jsx";
 import ExpenseSheet from "./components/ExpenseSheet.jsx";
+import ExtraSheet from "./components/ExtraSheet.jsx";
+import FilterSheet from "./components/FilterSheet.jsx";
 import LockScreen from "./components/LockScreen.jsx";
 import PeriodBar from "./components/PeriodBar.jsx";
 import { PhotoViewer } from "./components/Photo.jsx";
@@ -24,7 +27,9 @@ export default function App({ initialSettings }) {
   const [page, setPage] = useState("expenses");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [period, setPeriod] = useState({ mode: "month", anchor: today() });
-  const [sheet, setSheet] = useState(null); // null, or { expense } (expense is null when adding)
+  const [filter, setFilter] = useState(NO_FILTER);
+  // null, or { type: "expense" | "extra" | "filter", expense } (expense is null when adding)
+  const [sheet, setSheet] = useState(null);
   const [viewer, setViewer] = useState(null); // photo name being viewed
   const [version, setVersion] = useState(0); // bumped after any change so pages reload
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -36,6 +41,10 @@ export default function App({ initialSettings }) {
   const pausedAt = useRef(0);
 
   useEffect(() => applyTheme(settings.dark), [settings.dark]);
+
+  // The date filter belongs to one month, so it goes when the month changes.
+  const monthKey = periodKey(period);
+  useEffect(() => setFilter((f) => (f.from || f.to ? { ...f, from: "", to: "" } : f)), [monthKey]);
 
   // When the app comes back: follow the date if it changed, and re-lock if it was away a while.
   useEffect(() => {
@@ -74,6 +83,9 @@ export default function App({ initialSettings }) {
     };
   }, []);
 
+  // Every month is a page about a whole year, so ‹ › moves by year there.
+  const shownPeriod = useMemo(() => (page === "months" ? { ...period, mode: "year" } : period), [page, period]);
+
   function updateSettings(next) {
     setSettings(next);
     saveSettings(next);
@@ -107,13 +119,18 @@ export default function App({ initialSettings }) {
 
   if (locked) return <LockScreen onUnlock={() => setLocked(false)} />;
 
+  function onSaved() {
+    setSheet(null);
+    reload();
+  }
+
   const title = PAGES.find((p) => p.id === page).label;
 
   return (
     <div className="app">
       <div className="sticky-top">
         <TopBar title={title} onMenu={() => setDrawerOpen(true)} />
-        <PeriodBar period={period} onChange={setPeriod} />
+        <PeriodBar period={shownPeriod} onChange={(p) => setPeriod({ ...p, mode: "month" })} />
       </div>
 
       <main className="page">
@@ -121,14 +138,18 @@ export default function App({ initialSettings }) {
           <ExpensesPage
             period={period}
             version={version}
-            onEdit={(expense) => setSheet({ expense })}
+            filter={filter}
+            onOpenFilter={() => setSheet({ type: "filter" })}
+            onClearFilter={() => setFilter(NO_FILTER)}
+            onAddExtra={() => setSheet({ type: "extra" })}
+            onEdit={(expense) => setSheet({ type: "expense", expense })}
             onViewPhoto={setViewer}
             onChanged={reload}
           />
         )}
         {page === "months" && (
           <MonthsPage
-            period={period}
+            period={shownPeriod}
             version={version}
             onOpenMonth={(month) => {
               setPeriod({ mode: "month", anchor: `${month}-01` });
@@ -140,7 +161,7 @@ export default function App({ initialSettings }) {
       </main>
 
       {page === "expenses" && (
-        <button className="fab" onClick={() => setSheet({ expense: null })} aria-label="Add expense">
+        <button className="fab" onClick={() => setSheet({ type: "expense", expense: null })} aria-label="Add expense">
           +
         </button>
       )}
@@ -156,16 +177,29 @@ export default function App({ initialSettings }) {
         lockSupported={isNative}
       />
 
-      {sheet && (
+      {sheet?.type === "expense" && (
         <ExpenseSheet
           expense={sheet.expense}
           defaultDate={defaultDateFor(period)}
           onClose={() => setSheet(null)}
-          onSaved={() => {
-            setSheet(null);
-            reload();
-          }}
+          onSaved={onSaved}
           onViewPhoto={setViewer}
+        />
+      )}
+
+      {sheet?.type === "extra" && (
+        <ExtraSheet monthKey={monthKey} defaultDate={defaultDateFor(period)} onClose={() => setSheet(null)} onSaved={onSaved} />
+      )}
+
+      {sheet?.type === "filter" && (
+        <FilterSheet
+          filter={filter}
+          monthKey={monthKey}
+          onClose={() => setSheet(null)}
+          onApply={(next) => {
+            setFilter(next);
+            setSheet(null);
+          }}
         />
       )}
 

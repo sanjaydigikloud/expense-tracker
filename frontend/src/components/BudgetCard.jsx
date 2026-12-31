@@ -2,8 +2,8 @@ import { useState } from "react";
 import { money } from "../format.js";
 import { monthLabel, periodPhrase } from "../period.js";
 
-// The red card: salary, spent and what's left for the chosen day / month / year.
-export default function BudgetCard({ budget, period, onSaveSalary }) {
+// The red card: salary, extra money, spent and what's left for the month.
+export default function BudgetCard({ budget, period, onSaveSalary, onAddExtra }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
@@ -13,7 +13,7 @@ export default function BudgetCard({ budget, period, onSaveSalary }) {
   const monthName = monthLabel(budget.monthKey);
 
   function startEdit() {
-    setValue(String(budget.monthSalary ?? budget.lastSalary ?? ""));
+    setValue(String(budget.salary ?? budget.lastSalary ?? ""));
     setError("");
     setEditing(true);
   }
@@ -62,44 +62,30 @@ export default function BudgetCard({ budget, period, onSaveSalary }) {
     );
   }
 
-  const salaryButton = budget.mode !== "year" && (
-    <button className={budget.monthSalary === null ? "hero-btn solid" : "hero-btn"} onClick={startEdit}>
-      {budget.monthSalary === null ? `+ Add ${monthLabel(budget.monthKey, "short")} salary` : "Edit salary"}
-    </button>
+  const buttons = (
+    <div className="hero-actions">
+      <button className={budget.salary === null ? "hero-btn solid" : "hero-btn"} onClick={startEdit}>
+        {budget.salary === null ? "+ Add salary" : "Edit salary"}
+      </button>
+      <button className="hero-btn" onClick={onAddExtra}>
+        + Extra money
+      </button>
+    </div>
   );
 
-  // Day view: what was spent that day, and what's left in its month.
-  if (budget.mode === "day") {
+  // No salary or extra money yet: just show what was spent.
+  if (budget.income === null) {
     return (
       <div className="hero">
         <span className="hero-label">Spent {periodPhrase(period)}</span>
         <span className="hero-total">{money(budget.spent)}</span>
-        <span className="hero-meta">
-          {budget.monthLeft === null
-            ? `No salary set for ${monthName}`
-            : budget.monthLeft >= 0
-              ? `${money(budget.monthLeft)} left in ${monthName}`
-              : `${money(-budget.monthLeft)} over budget in ${monthName}`}
-        </span>
-        {salaryButton}
-      </div>
-    );
-  }
-
-  // Month / year view without a salary.
-  if (budget.salary === null) {
-    return (
-      <div className="hero">
-        <span className="hero-label">Spent {periodPhrase(period)}</span>
-        <span className="hero-total">{money(budget.spent)}</span>
-        {budget.mode === "year" && <span className="hero-meta">Add monthly salaries to see what's left.</span>}
-        {salaryButton}
+        {buttons}
       </div>
     );
   }
 
   const over = budget.left < 0;
-  const pct = budget.salary > 0 ? Math.min(100, (budget.spent / budget.salary) * 100) : 100;
+  const pct = budget.income > 0 ? Math.min(100, (budget.spent / budget.income) * 100) : 100;
 
   return (
     <div className={over ? "hero over" : "hero"}>
@@ -109,13 +95,15 @@ export default function BudgetCard({ budget, period, onSaveSalary }) {
         <span style={{ width: `${pct}%` }} />
       </div>
       <div className="hero-row">
-        <span>
-          Salary {money(budget.salary)}
-          {budget.mode === "year" && ` · ${budget.salaryMonths} mo`}
-        </span>
+        <span>{budget.salary === null ? "No salary set" : `Salary ${money(budget.salary)}`}</span>
         <span>Spent {money(budget.spent)}</span>
       </div>
-      {salaryButton}
+      {budget.extra > 0 && (
+        <div className="hero-row">
+          <span>Extra money +{money(budget.extra)}</span>
+        </div>
+      )}
+      {buttons}
     </div>
   );
 }

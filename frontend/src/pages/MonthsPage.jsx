@@ -3,16 +3,16 @@ import { api } from "../api.js";
 import { money } from "../format.js";
 import { monthLabel } from "../period.js";
 
-// Every month of the chosen year: salary, spent and what was left.
+// Every month of the chosen year: salary, extra money, spent and what was left.
 export default function MonthsPage({ period, version, onOpenMonth }) {
   const year = period.anchor.slice(0, 4);
-  const selectedMonth = period.mode === "year" ? null : period.anchor.slice(0, 7);
+  const selectedMonth = period.anchor.slice(0, 7);
   const [months, setMonths] = useState([]);
   const [yearBudget, setYearBudget] = useState(null);
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.history(year), api.budget({ mode: "year", anchor: period.anchor })]).then(([h, b]) => {
+    Promise.all([api.history(year), api.budget(period)]).then(([h, b]) => {
       if (!alive) return;
       setMonths(h);
       setYearBudget(b);
@@ -20,7 +20,7 @@ export default function MonthsPage({ period, version, onOpenMonth }) {
     return () => {
       alive = false;
     };
-  }, [year, period.anchor, version]);
+  }, [year, period, version]);
 
   return (
     <>
@@ -31,6 +31,10 @@ export default function MonthsPage({ period, version, onOpenMonth }) {
             <div>
               <small>Salary</small>
               <strong>{yearBudget.salary === null ? "–" : money(yearBudget.salary)}</strong>
+            </div>
+            <div>
+              <small>Extra money</small>
+              <strong>{money(yearBudget.extra)}</strong>
             </div>
             <div>
               <small>Spent</small>
@@ -53,7 +57,7 @@ export default function MonthsPage({ period, version, onOpenMonth }) {
         ) : (
           <ul className="months">
             {months.map((m) => {
-              const pct = m.salary ? Math.min(100, (m.spent / m.salary) * 100) : 0;
+              const pct = m.income ? Math.min(100, (m.spent / m.income) * 100) : 100;
               const over = m.left !== null && m.left < 0;
               return (
                 <li key={m.month}>
@@ -64,13 +68,14 @@ export default function MonthsPage({ period, version, onOpenMonth }) {
                         {m.left === null ? `${money(m.spent)} spent` : `${over ? "Over" : "Left"} ${money(Math.abs(m.left))}`}
                       </span>
                     </span>
-                    {m.salary !== null && (
+                    {m.income !== null && (
                       <span className="month-bar">
                         <span style={{ width: `${pct}%` }} className={over ? "over" : ""} />
                       </span>
                     )}
                     <span className="month-sub">
                       {m.salary !== null && <>Salary {money(m.salary)} · </>}
+                      {m.extra > 0 && <>Extra {money(m.extra)} · </>}
                       Spent {money(m.spent)} · {m.count} {m.count === 1 ? "expense" : "expenses"}
                     </span>
                   </button>

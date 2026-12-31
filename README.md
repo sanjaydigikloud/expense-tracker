@@ -1,7 +1,7 @@
 # Ex Tracker
 
 **Ex Tracker** is an offline-first personal finance app for Android. It helps people record their
-daily expenses, set a monthly income budget, and see where their money goes by day, month and year.
+daily expenses, set a monthly income budget, and see where their money goes each month and year.
 All data stays on the user's device: there is no account to create, no server and no internet
 connection required.
 
@@ -16,12 +16,15 @@ a native Android application with an automated build-and-release pipeline.
 - **Expense recording**: log an expense with an amount, a category, a date and an optional note.
 - **Monthly budget tracking**: set a monthly salary. Each expense is deducted from it
   automatically, so you always see the balance left.
-- **Day, month and year views**: browse spending for any period, with totals and a breakdown by
-  category.
+- **Extra income**: add money that isn't from the salary, such as gifts, refunds or freelance work.
+  It is added to the month's balance and shown separately.
+- **Filter and sort**: narrow a month's expenses by date, category or note, and sort them by date or
+  amount, with a total for the matching expenses.
+- **Monthly view**: browse any month, with totals and a breakdown by category.
 - **Receipt capture**: attach a photo of the bill from the device camera or photo gallery.
 - **Monthly history**: a summary page comparing spending month by month.
 - **Backup and restore**: export all data, receipt photos included, to a single file and restore
-  it on any device. Any period can also be exported as a CSV spreadsheet.
+  it on any device. Any month or year can also be exported as a CSV spreadsheet.
 - **Security and personalisation**: optional fingerprint (biometric) lock and a dark mode, both
   switched on or off from settings.
 - **Privacy by design**: data never leaves the phone unless the user exports it.
@@ -39,7 +42,7 @@ a native Android application with an automated build-and-release pipeline.
 
 ## How it was built
 
-The app was built in three stages. Each stage covers a different part of full-stack development.
+The app was built in stages. Each stage covers a different part of full-stack development.
 
 ### Version 1: full-stack web application
 - Built a **REST API with Node.js and Express** for creating, reading, updating and deleting
@@ -64,6 +67,11 @@ The app was built in three stages. Each stage covers a different part of full-st
   side navigation menu.
 - Set up a **CI/CD pipeline with GitHub Actions**. Every new version is built, signed and
   published as a downloadable APK automatically.
+
+### Version 3.1: filters and extra income
+- Added a filter and sort panel for the expense list, which now loads a few expenses at a time.
+- Added extra income alongside the salary, included in the monthly history, backups and exports.
+- Simplified navigation to one month at a time.
 
 ## Installation
 
@@ -115,8 +123,9 @@ frontend/
     ├── App.jsx           Application shell: navigation, pages, lock and theme
     ├── pages/            Expenses, Monthly history and Backup pages
     ├── components/       Reusable UI components
-    ├── api.js            Data layer: expenses, salaries, backup and CSV export
-    ├── period.js         Day / month / year date calculations
+    ├── api.js            Data layer: expenses, salaries, extra income, backup and CSV export
+    ├── filter.js         Expense filtering and sorting
+    ├── period.js         Month and year date calculations
     ├── photos.js         Camera, gallery and receipt photo storage
     └── lock.js, theme.js Biometric lock and dark mode
 ```
