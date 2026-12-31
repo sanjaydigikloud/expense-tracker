@@ -18,6 +18,10 @@ a native Android application with an automated build-and-release pipeline.
   automatically, so you always see the balance left.
 - **Extra income**: add money that isn't from the salary, such as gifts, refunds or freelance work.
   It is added to the month's balance and shown separately.
+- **Quick add buttons**: save frequent purchases as buttons and record them with one tap, with undo.
+- **Custom categories**: create categories with a chosen name, icon and colour.
+- **Friends and dues**: track money lent and borrowed, split bills equally and mark dues as paid.
+  Dues are kept separate from the monthly balance.
 - **Filter and sort**: narrow a month's expenses by date, category or note, and sort them by date or
   amount, with a total for the matching expenses.
 - **Monthly view**: browse any month, with totals and a breakdown by category.
@@ -73,6 +77,12 @@ The app was built in stages. Each stage covers a different part of full-stack de
 - Added extra income alongside the salary, included in the monthly history, backups and exports.
 - Simplified navigation to one month at a time.
 
+### Version 3.2: friends, quick add and custom categories
+- Added a Friends & dues page with balances per person, bill splitting and settlement history.
+- Added one-tap quick add buttons and user-defined categories.
+- Extended the data model and backup format, while still reading data and backups from earlier
+  versions.
+
 ## Installation
 
 1. Open the [Releases](../../releases) page and download the latest `Ex-Tracker-vX.Y.Z.apk`.
@@ -121,9 +131,9 @@ frontend/
 ├── scripts/              Icon and splash-screen generators
 └── src/
     ├── App.jsx           Application shell: navigation, pages, lock and theme
-    ├── pages/            Expenses, Monthly history and Backup pages
+    ├── pages/            Expenses, Monthly history, Friends, Categories and Backup pages
     ├── components/       Reusable UI components
-    ├── api.js            Data layer: expenses, salaries, extra income, backup and CSV export
+    ├── api.js            Data layer: expenses, salaries, extra income, dues, backup and CSV export
     ├── filter.js         Expense filtering and sorting
     ├── period.js         Month and year date calculations
     ├── photos.js         Camera, gallery and receipt photo storage

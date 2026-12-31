@@ -3,6 +3,8 @@ import { APP_NAME, APP_VERSION } from "../platform.js";
 export const PAGES = [
   { id: "expenses", label: "Expenses", icon: "🧾" },
   { id: "months", label: "Every month", icon: "📅" },
+  { id: "friends", label: "Friends & dues", icon: "🤝" },
+  { id: "categories", label: "Categories", icon: "🏷️" },
   { id: "backup", label: "Backup", icon: "💾" },
 ];
 

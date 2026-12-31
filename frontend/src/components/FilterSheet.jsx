@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CATEGORY_STYLE } from "../categories.js";
+import { categoryEntries } from "../categories.js";
 import { NO_FILTER, SORTS, monthWeeks } from "../filter.js";
 import { today } from "../format.js";
 import { monthLabel } from "../period.js";
@@ -79,7 +79,7 @@ export default function FilterSheet({ filter, monthKey, onApply, onClose }) {
             Categories <span className="muted">(pick one or more)</span>
           </span>
           <div className="cat-grid">
-            {Object.entries(CATEGORY_STYLE).map(([name, { icon, color }]) => {
+            {categoryEntries().map(([name, { icon, color }]) => {
               const active = form.categories.includes(name);
               return (
                 <button
@@ -91,7 +91,7 @@ export default function FilterSheet({ filter, monthKey, onApply, onClose }) {
                   onClick={() => toggleCategory(name)}
                 >
                   <span aria-hidden="true">{icon}</span>
-                  {name}
+                  <em>{name}</em>
                 </button>
               );
             })}

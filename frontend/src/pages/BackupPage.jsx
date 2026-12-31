@@ -51,11 +51,11 @@ export default function BackupPage({ period, version, onRestored }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!confirm("Restoring replaces ALL expenses, salaries, extra money and photos on this device with the backup. Continue?")) return;
+    if (!confirm("Restoring replaces EVERYTHING (expenses, salaries, dues, categories and photos) on this device with the backup. Continue?")) return;
     await run("restore", async () => {
       const r = await api.importBackup(await file.text());
       onRestored();
-      return `Restored ${r.expenses} expenses, ${r.months} months of salary, ${r.extras} extra money entries and ${r.photos} photos.`;
+      return `Restored ${r.expenses} expenses, ${r.months} months of salary, ${r.extras} extra money entries, ${r.dues} dues and ${r.photos} photos.`;
     });
   }
 
@@ -86,8 +86,8 @@ export default function BackupPage({ period, version, onRestored }) {
       <section className="card">
         <h2>Full backup</h2>
         <p className="muted small">
-          Your data is stored only on this phone. A backup file holds everything: every month, salaries, extra money and
-          receipt photos. Save one now and then, and use it to move to a new phone.
+          Your data is stored only on this phone. A backup file holds everything: every month, salaries, extra money,
+          friends & dues, quick buttons, categories and receipt photos. Save one now and then, and use it to move to a new phone.
         </p>
         <div className="stacked-buttons">
           <button className="primary wide" onClick={saveBackup} disabled={!!busy}>

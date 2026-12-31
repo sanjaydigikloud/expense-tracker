@@ -4,4 +4,4 @@ import { Capacitor } from "@capacitor/core";
 export const isNative = Capacitor.isNativePlatform();
 
 export const APP_NAME = "Ex Tracker";
-export const APP_VERSION = "3.1.0";
+export const APP_VERSION = "3.2.0";

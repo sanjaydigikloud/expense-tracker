@@ -1,7 +1,7 @@
 // Service worker: saves the whole app on the phone so it opens with no internet.
 // (Your expenses are stored separately, on the device, by the app itself.)
 
-const CACHE = "ex-tracker-v3.1";
+const CACHE = "ex-tracker-v3.2";
 const CORE = [
   "/",
   "/logo.svg",

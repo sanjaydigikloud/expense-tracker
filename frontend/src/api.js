@@ -4,36 +4,57 @@
 //   expenses: [{ id, amount_cents, category, date: "YYYY-MM-DD", note, photo, createdAt }]
 //   salaries: { "2026-12": 4000000 }   (amounts in paise/cents)
 //   extras: [{ id, amount_cents, date, note, createdAt }]   (money not from the salary)
+//   categories: [{ name, icon, color }]   (the user's own, on top of the built-in ones)
+//   quick: [{ id, note, amount_cents, category }]   (one-tap expenses)
+//   dues: [{ id, person, type: "lent" | "borrowed", amount_cents, date, note, settled: null | date }]
 //
 // Money is stored as whole cents/paise to avoid rounding errors like 0.1 + 0.2.
-import { CATEGORY_STYLE } from "./categories.js";
+import { categoryNames, isBuiltIn, setCustomCategories } from "./categories.js";
 import { inPeriod, periodKey } from "./period.js";
 import { deletePhoto, isPhotoName, readPhotoBase64, writePhotoBase64 } from "./photos.js";
 import { getJSON, setJSON } from "./storage.js";
 
 const DATA_KEY = "extracker:data";
 const LEGACY_KEY = "expense-tracker:v1"; // the older web version's storage
-const CATEGORIES = Object.keys(CATEGORY_STYLE);
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // ---------- loading & saving ----------
 
-const empty = () => ({ version: 3, expenses: [], salaries: {}, extras: [], nextId: 1 });
+const empty = () => ({
+  version: 4,
+  expenses: [],
+  salaries: {},
+  extras: [],
+  categories: [],
+  quick: [],
+  dues: [],
+  nextId: 1,
+});
 
 // Accepts current data, the old web version's data (with titles) or a backup,
 // and returns clean current data. Old titles become part of the note.
 function normalize(raw) {
   const data = empty();
+  for (const c of raw?.categories ?? []) {
+    const name = String(c.name ?? "").trim().slice(0, 20);
+    if (!name || isBuiltIn(name) || data.categories.some((x) => sameName(x.name, name))) continue;
+    data.categories.push({ name, icon: String(c.icon || "⭐").slice(0, 12), color: COLOR_RE.test(c.color) ? c.color : "#6B5B53" });
+  }
+  // A category that no longer exists becomes "Other", so its expenses are kept.
+  const known = (name) => (isBuiltIn(name) || data.categories.some((c) => c.name === name) ? name : "Other");
   for (const e of raw?.expenses ?? []) {
     const note = [e.title, e.note].map((s) => String(s ?? "").trim()).filter(Boolean).join(" · ");
     const amount_cents = Number(e.amount_cents);
     if (!Number.isInteger(amount_cents) || amount_cents <= 0) continue;
-    if (!DATE_RE.test(String(e.date)) || !CATEGORIES.includes(e.category)) continue;
+    if (!DATE_RE.test(String(e.date))) continue;
     data.expenses.push({
       id: data.nextId++,
       amount_cents,
-      category: e.category,
+      category: known(e.category),
       date: e.date,
       note: note.slice(0, 500),
       photo: isPhotoName(e.photo) ? e.photo : null,
@@ -53,6 +74,29 @@ function normalize(raw) {
       createdAt: x.createdAt ?? new Date().toISOString(),
     });
   }
+  for (const q of raw?.quick ?? []) {
+    if (!Number.isInteger(q.amount_cents) || q.amount_cents <= 0) continue;
+    data.quick.push({
+      id: data.nextId++,
+      note: String(q.note ?? "").slice(0, 40),
+      amount_cents: q.amount_cents,
+      category: known(q.category),
+    });
+  }
+  for (const d of raw?.dues ?? []) {
+    const person = String(d.person ?? "").trim().slice(0, 40);
+    if (!person || !["lent", "borrowed"].includes(d.type)) continue;
+    if (!Number.isInteger(d.amount_cents) || d.amount_cents <= 0 || !DATE_RE.test(String(d.date))) continue;
+    data.dues.push({
+      id: data.nextId++,
+      person,
+      type: d.type,
+      amount_cents: d.amount_cents,
+      date: d.date,
+      note: String(d.note ?? "").slice(0, 100),
+      settled: DATE_RE.test(String(d.settled)) ? d.settled : null,
+    });
+  }
   return data;
 }
 
@@ -64,7 +108,7 @@ async function read() {
   loading ??= (async () => {
     let stored = await getJSON(DATA_KEY, null);
     if (stored) {
-      cache = { ...empty(), ...stored, version: 3 }; // v2 data has no extras yet
+      cache = { ...empty(), ...stored, version: 4 }; // older data lacks the newer lists
     } else {
       // First run: bring over data from the older web version, if any.
       let legacy = null;
@@ -76,6 +120,7 @@ async function read() {
       cache = normalize(legacy);
       await setJSON(DATA_KEY, cache);
     }
+    setCustomCategories(cache.categories);
     return cache;
   })();
   return loading;
@@ -83,6 +128,7 @@ async function read() {
 
 async function write(data) {
   cache = data;
+  setCustomCategories(data.categories);
   try {
     await setJSON(DATA_KEY, data);
   } catch {
@@ -105,12 +151,30 @@ const toExpense = (e) => ({
   photo: e.photo,
 });
 
+// A typed amount as whole cents/paise.
+function toCents(amount) {
+  const value = Number(amount);
+  if (!Number.isFinite(value) || value < 0.01 || value > 1_000_000_000) throw new Error("Enter an amount greater than 0.");
+  return Math.round(value * 100);
+}
+
+function checkDate(date) {
+  if (!DATE_RE.test(String(date)) || Number.isNaN(Date.parse(date))) throw new Error("Choose a valid date.");
+  return date;
+}
+
+function checkPerson(person) {
+  const name = String(person ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+  if (!name) throw new Error("Enter your friend's name.");
+  return name;
+}
+
 function validate(body = {}) {
   const amount = Number(body.amount);
   const note = String(body.note ?? "").trim();
   const errors = [];
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) errors.push("Enter an amount greater than 0.");
-  if (!CATEGORIES.includes(body.category)) errors.push("Choose a category.");
+  if (!categoryNames().includes(body.category)) errors.push("Choose a category.");
   if (!DATE_RE.test(String(body.date)) || Number.isNaN(Date.parse(body.date))) errors.push("Choose a valid date.");
   if (note.length > 500) errors.push("Note can be at most 500 characters.");
   if (errors.length) throw new Error(errors.join(" "));
@@ -138,11 +202,15 @@ function totals(expenses, salaries, extras) {
   };
 }
 
+// Equal shares in cents/paise; the user covers any leftover paisa.
+export function splitShares(total, friends) {
+  const share = Math.floor(total / (friends + 1));
+  return { share, mine: total - share * friends };
+}
+
 // ---------- the API the screens use ----------
 
 export const api = {
-  categories: () => CATEGORIES,
-
   list: async (period) =>
     (await read()).expenses.filter((e) => inPeriod(e.date, period)).sort(newestFirst).map(toExpense),
 
@@ -189,10 +257,7 @@ export const api = {
 
   // Adds a new entry, or changes the one with this id.
   saveExtra: async ({ id, amount, date, note }) => {
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value < 0.01 || value > 1_000_000_000) throw new Error("Enter an amount greater than 0.");
-    if (!DATE_RE.test(String(date)) || Number.isNaN(Date.parse(date))) throw new Error("Choose a valid date.");
-    const fields = { amount_cents: Math.round(value * 100), date, note: String(note ?? "").trim().slice(0, 100) };
+    const fields = { amount_cents: toCents(amount), date: checkDate(date), note: String(note ?? "").trim().slice(0, 100) };
     const data = await read();
     if (id) {
       const entry = data.extras.find((x) => x.id === id);
@@ -247,6 +312,126 @@ export const api = {
     if (expense?.photo) await deletePhoto(expense.photo);
   },
 
+  // ---------- quick add buttons ----------
+
+  quickButtons: async () =>
+    (await read()).quick.map((q) => ({ id: q.id, note: q.note, amount: q.amount_cents / 100, category: q.category })),
+
+  saveQuick: async ({ id, note, amount, category }) => {
+    const name = String(note ?? "").trim().slice(0, 40);
+    if (!name) throw new Error("Give the button a name.");
+    const data = await read();
+    if (!categoryNames().includes(category)) throw new Error("Choose a category.");
+    const fields = { note: name, amount_cents: toCents(amount), category };
+    const existing = data.quick.find((q) => q.id === id);
+    if (existing) Object.assign(existing, fields);
+    else data.quick.push({ id: data.nextId++, ...fields });
+    await write(data);
+  },
+
+  removeQuick: async (id) => {
+    const data = await read();
+    data.quick = data.quick.filter((q) => q.id !== id);
+    await write(data);
+  },
+
+  // ---------- the user's own categories ----------
+
+  customCategories: async () => {
+    const { categories, expenses } = await read();
+    return categories.map((c) => ({ ...c, count: expenses.filter((e) => e.category === c.name).length }));
+  },
+
+  // Adds a category, or changes the one called `original` (its expenses follow a rename).
+  saveCategory: async ({ original, name, icon, color }) => {
+    const clean = String(name ?? "").trim().replace(/\s+/g, " ").slice(0, 20);
+    if (!clean) throw new Error("Give the category a name.");
+    const data = await read();
+    if (categoryNames().some((n) => n !== original && sameName(n, clean))) throw new Error(`"${clean}" already exists.`);
+    if (original) {
+      const i = data.categories.findIndex((c) => c.name === original);
+      if (i === -1) throw new Error("Category not found.");
+      data.categories[i] = { name: clean, icon, color };
+      for (const item of [...data.expenses, ...data.quick]) if (item.category === original) item.category = clean;
+    } else {
+      data.categories.push({ name: clean, icon, color });
+    }
+    await write(data);
+    return clean;
+  },
+
+  // Its expenses and quick buttons move to "Other".
+  removeCategory: async (name) => {
+    const data = await read();
+    data.categories = data.categories.filter((c) => c.name !== name);
+    for (const item of [...data.expenses, ...data.quick]) if (item.category === name) item.category = "Other";
+    await write(data);
+  },
+
+  // ---------- friends & dues ----------
+
+  // Everyone with dues. A positive balance means they owe the user.
+  dues: async () => {
+    const groups = new Map();
+    for (const d of [...(await read()).dues].sort(newestFirst)) {
+      const key = d.person.toLowerCase();
+      if (!groups.has(key)) groups.set(key, { name: d.person, balance: 0, open: [], settled: [] });
+      const g = groups.get(key);
+      (d.settled ? g.settled : g.open).push({ ...d, amount: d.amount_cents / 100 });
+      if (!d.settled) g.balance += d.type === "lent" ? d.amount_cents : -d.amount_cents;
+    }
+    const people = [...groups.values()].sort(
+      (a, b) => (b.open.length > 0) - (a.open.length > 0) || Math.abs(b.balance) - Math.abs(a.balance) || a.name.localeCompare(b.name)
+    );
+    const total = (sign) => people.reduce((t, p) => t + Math.max(0, sign * p.balance), 0) / 100;
+    return { toGet: total(1), toPay: total(-1), people: people.map((p) => ({ ...p, balance: p.balance / 100 })) };
+  },
+
+  saveDue: async ({ id, person, type, amount, date, note }) => {
+    const fields = {
+      person: checkPerson(person),
+      type: type === "borrowed" ? "borrowed" : "lent",
+      amount_cents: toCents(amount),
+      date: checkDate(date),
+      note: String(note ?? "").trim().slice(0, 100),
+    };
+    const data = await read();
+    const existing = data.dues.find((d) => d.id === id);
+    if (existing) Object.assign(existing, fields);
+    else data.dues.push({ id: data.nextId++, ...fields, settled: null });
+    await write(data);
+  },
+
+  removeDue: async (id) => {
+    const data = await read();
+    data.dues = data.dues.filter((d) => d.id !== id);
+    await write(data);
+  },
+
+  // Mark dues as paid on a date, or as not paid again (date = null).
+  settleDues: async (ids, date) => {
+    const data = await read();
+    for (const d of data.dues) if (ids.includes(d.id)) d.settled = date;
+    await write(data);
+  },
+
+  // The user paid a bill for everyone: each friend owes an equal share, and the
+  // user's own share can be saved as an expense.
+  splitBill: async ({ amount, people, date, note, category, addExpense }) => {
+    const names = people.map(checkPerson);
+    if (!names.length) throw new Error("Add at least one friend.");
+    const { share, mine } = splitShares(toCents(amount), names.length);
+    if (share < 1) throw new Error("That amount is too small to split.");
+    checkDate(date);
+    const text = String(note ?? "").trim().slice(0, 100);
+    const data = await read();
+    const expense = addExpense && validate({ amount: mine / 100, category, date, note: text });
+    for (const person of names)
+      data.dues.push({ id: data.nextId++, person, type: "lent", amount_cents: share, date, note: text, settled: null });
+    if (expense) data.expenses.push({ id: data.nextId++, ...expense, createdAt: new Date().toISOString() });
+    await write(data);
+  },
+
   // Every month of a year that has a salary, extra money or expenses, newest first.
   history: async (year) => {
     const { expenses, salaries, extras } = await read();
@@ -273,7 +458,7 @@ export const api = {
 
   // Everything, including receipt photos, as one JSON file.
   exportBackup: async () => {
-    const { expenses, salaries, extras } = await read();
+    const { expenses, salaries, extras, categories, quick, dues } = await read();
     const photos = {};
     for (const e of expenses) {
       if (!e.photo) continue;
@@ -285,11 +470,14 @@ export const api = {
     }
     return JSON.stringify({
       app: "ex-tracker",
-      version: 3,
+      version: 4,
       exportedAt: new Date().toISOString(),
       expenses,
       salaries,
       extras,
+      categories,
+      quick,
+      dues,
       photos,
     });
   },
@@ -326,6 +514,7 @@ export const api = {
       expenses: next.expenses.length,
       months: Object.keys(next.salaries).length,
       extras: next.extras.length,
+      dues: next.dues.length,
       photos: keep.size,
     };
   },

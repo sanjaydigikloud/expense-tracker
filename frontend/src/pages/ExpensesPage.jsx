@@ -2,19 +2,20 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import BudgetCard from "../components/BudgetCard.jsx";
 import Breakdown from "../components/Breakdown.jsx";
+import QuickAdd from "../components/QuickAdd.jsx";
 import ExpenseList from "../components/ExpenseList.jsx";
 import { applyFilter, filterCount, isFiltering } from "../filter.js";
 import { money } from "../format.js";
 import { periodKey } from "../period.js";
 
-export default function ExpensesPage({ period, version, filter, onOpenFilter, onClearFilter, onAddExtra, onEdit, onViewPhoto, onChanged }) {
-  const [data, setData] = useState({ list: [], summary: null, budget: null });
+export default function ExpensesPage({ period, version, filter, onOpenFilter, onClearFilter, onAddExtra, onQuickAdd, onEditQuick, onEdit, onViewPhoto, onChanged }) {
+  const [data, setData] = useState({ list: [], summary: null, budget: null, quick: [] });
   const [error, setError] = useState("");
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.list(period), api.summary(period), api.budget(period)])
-      .then(([list, summary, budget]) => alive && setData({ list, summary, budget }))
+    Promise.all([api.list(period), api.summary(period), api.budget(period), api.quickButtons()])
+      .then(([list, summary, budget, quick]) => alive && setData({ list, summary, budget, quick }))
       .catch((e) => alive && setError(e.message));
     return () => {
       alive = false;
@@ -36,6 +37,8 @@ export default function ExpensesPage({ period, version, filter, onOpenFilter, on
       {error && <div className="alert">{error}</div>}
 
       <BudgetCard key={data.budget?.monthKey} budget={data.budget} period={period} onSaveSalary={saveSalary} onAddExtra={onAddExtra} />
+
+      {data.summary && <QuickAdd buttons={data.quick} onAdd={onQuickAdd} onEdit={onEditQuick} />}
 
       <Breakdown summary={data.summary} />
 

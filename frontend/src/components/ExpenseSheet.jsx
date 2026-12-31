@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
-import { CATEGORY_STYLE } from "../categories.js";
 import { capturePhoto, deletePhoto } from "../photos.js";
+import CategoryGrid from "./CategoryGrid.jsx";
 import { PhotoImg } from "./Photo.jsx";
 
 // Bottom sheet to add or edit an expense.
 // No title needed: amount + category is enough; a note and a receipt photo are optional.
-export default function ExpenseSheet({ expense, defaultDate, onClose, onSaved, onViewPhoto }) {
+export default function ExpenseSheet({ expense, defaultDate, onClose, onSaved, onViewPhoto, onNewCategory }) {
   const editing = Boolean(expense);
   const [form, setForm] = useState(() => ({
     amount: editing ? String(expense.amount) : "",
@@ -112,20 +112,7 @@ export default function ExpenseSheet({ expense, defaultDate, onClose, onSaved, o
 
         <div className="field">
           <span className="field-label">Category</span>
-          <div className="cat-grid">
-            {Object.entries(CATEGORY_STYLE).map(([name, { icon, color }]) => (
-              <button
-                type="button"
-                key={name}
-                className={form.category === name ? "cat active" : "cat"}
-                style={form.category === name ? { borderColor: color, background: `${color}26` } : undefined}
-                onClick={() => setForm((f) => ({ ...f, category: name }))}
-              >
-                <span aria-hidden="true">{icon}</span>
-                {name}
-              </button>
-            ))}
-          </div>
+          <CategoryGrid value={form.category} onChange={(category) => setForm((f) => ({ ...f, category }))} onNew={onNewCategory} />
         </div>
 
         <label className="field">
